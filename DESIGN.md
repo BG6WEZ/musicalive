@@ -214,7 +214,7 @@ A daylight print-inspired neutral stack—warm uncoated paper grounds paired wit
 - **Ash Muted** (`#6C727B`, `--ink-muted`): Input placeholders, inactive status dots, track row numbers, offline service labels, helper footnotes, and hovered scrollbar thumbs.
 
 ### Semantic Status
-- **Archive Green** (`#1B6E43`, `--state-ok`) & **Archive Green Wash** (`#E7F4EC`, `--state-ok-bg`): Online services (`Navidrome`, `SqMusic`), mounted ready hardware, verified `Hash58` sync completion, deduplication keep-markers, and available `.lrc` lyrics.
+- **Archive Green** (`#1B6E43`, `--state-ok`) & **Archive Green Wash** (`#E7F4EC`, `--state-ok-bg`): Online services (`OpenSubsonic`, optional acquisition engine), mounted ready hardware, verified `Hash58` sync completion, deduplication keep-markers, and available `.lrc` lyrics.
 - **Ochre Amber** (`#9A5506`, `--state-warn`) & **Amber Parchment** (`#FDF3E3`, `--state-warn-bg`): Hardware driver warnings (e.g. iPod Classic Code 10), offline Windows sync bridge callouts, pending queue states, and deduplication removal candidates.
 - **Crimson Error** (`#B42E24`, `--state-err`) & **Rose Error Wash** (`#FCECEB`, `--state-err-bg`): Destructive cleanup actions, failed download tasks, insufficient device storage alerts, and error toast notifications.
 
@@ -342,5 +342,5 @@ The signature operating loop connecting archive, playback, and portable hardware
 - **Don't** place shadows on resting `.sheet` tables, `.album-card` tiles, or `.info-block` containers; keep shadows strictly for card hover lift (`--shadow-subtle`) and overlays (`--shadow-float`).
 - **Don't** add eyebrow or kicker labels above `page-title` headings or decorative one-sided accent bars on rounded containers.
 - **Don't** use Unicode emojis or raw text glyphs in place of Lucide SVG icons.
-- **Don't** redirect users to separate SqMusic or Navidrome web UIs or break playback when switching views.
+- **Don't** redirect users to separate external backend web UIs or break playback when switching views.
 - **Don't** fake optimistic hardware readiness—an unmounted or Code 10 device must display `.warn` amber diagnostics and keep destructive or write sync actions disabled.

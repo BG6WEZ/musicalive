@@ -1,12 +1,12 @@
 # MusicAlive 产品设计方案与分发化演进路线图
 
-> **文档用途**：作为 [musicalive](file:///c:/Users/tlyer/project/musicalive) 项目的总览与新会话交接文档。包含已完成的产品设计、当前架构与核心能力、近期关于「整合成可分发、跨硬件独立项目」的架构决策，以及下一阶段实施路线图。
+> **文档用途**：作为 MusicAlive 项目的产品设计总览与分发化演进记录。
 >
 > **关联设计文档**：
-> - 架构总览：[ARCHITECTURE.md](file:///c:/Users/tlyer/project/musicalive/doc/ARCHITECTURE.md)
-> - 界面与交互规范：[UI_INTERACTION_SPEC.md](file:///c:/Users/tlyer/project/musicalive/doc/UI_INTERACTION_SPEC.md)
-> - 便携设备同步协议：[IPOD_AND_FIIO_SYNC_SPEC.md](file:///c:/Users/tlyer/project/musicalive/doc/IPOD_AND_FIIO_SYNC_SPEC.md)
-> - 视觉设计系统：[DESIGN.md](file:///c:/Users/tlyer/project/musicalive/DESIGN.md) / [PRODUCT.md](file:///c:/Users/tlyer/project/musicalive/PRODUCT.md)
+> - 架构总览：[ARCHITECTURE.md](./ARCHITECTURE.md)
+> - 界面与交互规范：[UI_INTERACTION_SPEC.md](./UI_INTERACTION_SPEC.md)
+> - 便携设备同步协议：[IPOD_AND_FIIO_SYNC_SPEC.md](./IPOD_AND_FIIO_SYNC_SPEC.md)
+> - 视觉设计系统：[DESIGN.md](../DESIGN.md) / [PRODUCT.md](../PRODUCT.md)
 
 ---
 
@@ -25,31 +25,32 @@
 
 ## 2. 当前已完成状态（v1.0 基线）
 
-当前项目代码已位于 `c:\Users\tlyer\project\musicalive\`，包含三大自研模块：
+当前项目包含三大自研模块：
 
 ### 2.1 前端工作台（`web/`，React + TypeScript + Vite）
 - **视觉体系**：**Archival Jacket Workspace**（浅色温暖纸感底色 `#F3F2EE` / `#FFFFFF`，钢蓝强调色 `#1F4E79`，Lucide 线性图标，禁止突兀的深色拟物外框）。
 - **已实现视图与组件**：
-  - [LibraryView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/LibraryView.tsx)：无损曲目列表（无顶部冗余封面条），支持单曲/批量本地导出、单曲/批量永久删除、存为歌单、同步至设备，以及页眉「全部曲目 / 按歌手 / 按专辑 / 按风格 / Cover Flow」快捷切换。
-  - [CoverFlowView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/CoverFlowView.tsx)：融入浅色纸感主题的 3D Cover Flow（真 3D 透视切碟、柔和浅色倒影、滚轮/方向键/滑块切换、点击中央封套 **180° 翻转查看专辑曲目并即点即播**）。
-  - [AlbumsView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/AlbumsView.tsx) & [CatalogGroupView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/CatalogGroupView.tsx)：按专辑、按歌手、按风格分类浏览与整组打包导出。
-  - [ExportModal.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/ExportModal.tsx)：本地格式转码导出弹窗（可选 `original` / `flac` / `alac` / `mp3_320` / `aac_256` 及批量 `.lrc` 打包）。
-  - [AcquireView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/AcquireView.tsx)：全网搜单曲、**搜专辑（带封面预览 + 一键下载整张专辑）**、QQ/网易云歌单链接清洗解析、下载任务队列管理。
-  - [PlaylistsView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/PlaylistsView.tsx)、[DedupView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/DedupView.tsx)、[DevicesView.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/DevicesView.tsx)、[ContextDock.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/ContextDock.tsx)、[PlayerBar.tsx](file:///c:/Users/tlyer/project/musicalive/web/src/components/PlayerBar.tsx)。
+  - [LibraryView.tsx](../web/src/components/LibraryView.tsx)：无损曲目列表（无顶部冗余封面条），支持单曲/批量本地导出、单曲/批量永久删除、存为歌单、同步至设备，以及页眉「全部曲目 / 按歌手 / 按专辑 / 按风格 / Cover Flow」快捷切换。
+  - [CoverFlowView.tsx](../web/src/components/CoverFlowView.tsx)：融入浅色纸感主题的 3D Cover Flow（真 3D 透视切碟、柔和浅色倒影、滚轮/方向键/滑块切换、点击中央封套 **180° 翻转查看专辑曲目并即点即播**）。
+  - [AlbumsView.tsx](../web/src/components/AlbumsView.tsx) & [CatalogGroupView.tsx](../web/src/components/CatalogGroupView.tsx)：按专辑、按歌手、按风格分类浏览与整组打包导出。
+  - [ExportModal.tsx](../web/src/components/ExportModal.tsx)：本地格式转码导出弹窗（可选 `original` / `flac` / `alac` / `mp3_320` / `aac_256` 及批量 `.lrc` 打包）。
+  - [AcquireView.tsx](../web/src/components/AcquireView.tsx)：全网搜单曲、**搜专辑（带封面预览 + 一键下载整张专辑）**、QQ/网易云歌单链接清洗解析、下载任务队列管理。
+  - [PlaylistsView.tsx](../web/src/components/PlaylistsView.tsx)、[DedupView.tsx](../web/src/components/DedupView.tsx)、[DevicesView.tsx](../web/src/components/DevicesView.tsx)、[ContextDock.tsx](../web/src/components/ContextDock.tsx)、[PlayerBar.tsx](../web/src/components/PlayerBar.tsx)。
 
 ### 2.2 后端网关（`server/`，Python FastAPI + Mutagen + Pillow + FFmpeg）
-- [library_scanner.py](file:///c:/Users/tlyer/project/musicalive/server/library_scanner.py)：曲库扫描与索引（含 `genre` 风格提取、歌手/专辑/风格聚合、重复曲目检测、删除曲目并同步清理 `.lrc`/空目录/歌单失效引用）。
-- [exporter.py](file:///c:/Users/tlyer/project/musicalive/server/exporter.py)：本地导出引擎（FFmpeg 转码 + Pillow `ImageOps.fit` 统一 `600×600` RGB JPEG 封面 + Mutagen 按容器写回 FLAC/ID3v2.3/MP4 规范标签，多曲自动 `ZIP_STORED` 打包）。
-- [sqmusic_client.py](file:///c:/Users/tlyer/project/musicalive/server/sqmusic_client.py)：SqMusic v3.2.2 代理客户端（支持 `searchSong`、`searchAlbum`、`downloadSong`、`downloadAlbum`、歌单解析及 QQ 分享链接 `?ADTAG` 自动清洗、Tomcat 10 `Host: localhost:8099` 兼容）。
-- [main.py](file:///c:/Users/tlyer/project/musicalive/server/main.py)：全部 REST API、音频流/封面/歌词服务、外链专辑封面安全代理 `/api/acquire/image-proxy`、SPA 静态资源托管。
+- [library_scanner.py](../server/library_scanner.py)：曲库扫描与索引（含 `genre` 风格提取、歌手/专辑/风格聚合、同专辑重复曲目检测、安全删除曲目并同步清理 `.lrc`/空目录/歌单失效引用）。
+- [exporter.py](../server/exporter.py)：本地导出引擎（FFmpeg 转码 + Pillow `ImageOps.fit` 统一 `600×600` RGB JPEG 封面 + Mutagen 按容器写回 FLAC/ID3v2.3/MP4 规范标签，多曲自动 `ZIP_STORED` 打包）。
+- [subsonic.py](../server/subsonic.py)：内置 OpenSubsonic / Subsonic v1.16.1 REST API。
+- [sqmusic_client.py](../server/sqmusic_client.py)：可选 SqMusic v3.2.2 代理客户端（支持 `searchSong`、`searchAlbum`、`downloadSong`、`downloadAlbum`、歌单解析及 QQ 分享链接 `?ADTAG` 自动清洗、Tomcat 10 `Host: localhost:8099` 兼容）。
+- [main.py](../server/main.py)：全部 REST API、音频流/封面/歌词服务、外链专辑封面安全代理 `/api/acquire/image-proxy`、SPA 静态资源托管。
 
 ### 2.3 本机设备同步插件（`bridge/`，Python FastAPI + WebSocket，端口 `19527`）
-- [device_watcher.py](file:///c:/Users/tlyer/project/musicalive/bridge/device_watcher.py)：USB 热插拔监控、iPod Classic `FirewireGuid` 识别、飞傲盘符绑定。
-- [transcoder.py](file:///c:/Users/tlyer/project/musicalive/bridge/transcoder.py)：FFmpeg 16-bit/44.1kHz ALAC/AAC 转码（**先转码到本地临时目录再顺序拷贝 + `fsync` 写入 USB 移动盘**，规避 FAT32 写入 `-22`/`WinError 1392`）。
-- [ipod_hash58.py](file:///c:/Users/tlyer/project/musicalive/bridge/ipod_hash58.py)：与 Apple 原厂 `libgpod` 比特级一致的 `Hash58` 校验与签名算法（已在真实 iPod Classic 15.7 MB `iTunesDB` 上验证通过）。
-- [ipod_itunesdb.py](file:///c:/Users/tlyer/project/musicalive/bridge/ipod_itunesdb.py)：`iTunesDB` 解析、写前自动备份、增量追加曲目与原地修补封面关联（`patch_track_artworks`）。
-- [ipod_artwork.py](file:///c:/Users/tlyer/project/musicalive/bridge/ipod_artwork.py)：原生 Classic `ArtworkDB` + RGB565 LE `.ithmb`（格式 `1055`/`1060`/`1061`）写入器；**支持全新出厂 iPod 从零创建 `ArtworkDB`**，并在同步时自动为已存在但缺少封面的曲目补齐封面。
-- [fiio_sync.py](file:///c:/Users/tlyer/project/musicalive/bridge/fiio_sync.py)：飞傲 X5 III 无损直传 + `.lrc` + `.m3u8`。
+- [device_watcher.py](../bridge/device_watcher.py)：USB 热插拔监控（Windows WMI/PnP + macOS `/Volumes` + Linux `/media`）、iPod Classic `FirewireGuid` 识别、飞傲盘符绑定。
+- [transcoder.py](../bridge/transcoder.py)：FFmpeg 16-bit/44.1kHz ALAC/AAC 转码（**先转码到本地临时目录再顺序拷贝 + `fsync` 写入 USB 移动盘**，规避 FAT32 写入 `-22`/`WinError 1392`）。
+- [ipod_hash58.py](../bridge/ipod_hash58.py)：与 Apple 原厂 `libgpod` 比特级一致的 `Hash58` 校验与签名算法。
+- [ipod_itunesdb.py](../bridge/ipod_itunesdb.py)：`iTunesDB` 解析、写前微秒自动备份、增量追加曲目、写后磁盘回读校验与原地修补封面关联（`patch_track_artworks`）。
+- [ipod_artwork.py](../bridge/ipod_artwork.py)：原生 Classic `ArtworkDB` + RGB565 LE `.ithmb`（格式 `1055`/`1060`/`1061`）写入器；**支持全新出厂 iPod 从零创建 `ArtworkDB`**，并在同步时自动为已存在但缺少封面的曲目补齐封面。
+- [fiio_sync.py](../bridge/fiio_sync.py)：飞傲 X5 III 无损直传 + `.lrc` + `.m3u8`。
 
 ---
 
@@ -75,7 +76,7 @@
    - `Dockerfile` 使用标准 `python:3.11-slim`（支持 `BASE_IMAGE` / `APT_MIRROR` / `PIP_INDEX_URL` 构建参数，方便国内加速与海外直连）。
    - 配置 GitHub Actions（`docker/build-push-action`）自动发布双架构镜像。
 2. **彻底清除硬编码（全量 `.env` 配置驱动）**：
-   - 清理代码与前端文案中写死的 `/mnt/ssd/Music`、`192.168.14.120`、`IoTBox`、`1TB 曲库盘`、`Navidrome :4533` 等字样。
+   - 清理代码与前端文案中写死的特定主机路径、内网 IP、硬件型号、存储容量标签与外部服务端口等字样。
    - 统一由 `.env` 控制：`MUSIC_DIR`、`DATA_DIR`、`PORT`、`FFMPEG_THREADS`（ARM 盒子建议 `2`，x86 可设 `4`/`0`）、`ENABLE_ACQUIRE`、`SUBSONIC_USER`、`SUBSONIC_PASSWORD` 等。
 3. **统一编排与极简上手**：
    - 核心模式（零外部采集依赖）：`docker compose up -d`

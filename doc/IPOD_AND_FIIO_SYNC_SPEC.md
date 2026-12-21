@@ -2,19 +2,17 @@
 
 ---
 
-## 1. 实测硬件档案（2026-12-19 实机采集）
+## 1. 目标硬件档案
 
 ### 1.1 Apple iPod Classic
-* **USB 硬件标识**：`USB\VID_05AC&PID_1261\000A2700210A45CC`
-* **设备判定**：**iPod Classic 第 6 / 6.5 / 7 代**（`PID_1261`，大容量存储固件版本 `REV_1.62`）
-* **FirewireGuid**：`000A2700210A45CC`（8 字节硬件序列号，用于 `Hash58` 签名）
-* **卷标**：`WZ IPOD`
+* **USB 硬件标识示例**：`USB\VID_05AC&PID_1261\<16位FirewireGuid>`
+* **设备判定**：**iPod Classic 第 6 / 6.5 / 7 代**（`PID_1261`，大容量存储模式）
+* **FirewireGuid 示例**：`000A27001A2B3C4D`（8 字节硬件序列号，用于 `Hash58` 签名）
 * **固件类型**：Apple 原厂固件
-* **当前观察到的阻塞状态**：Windows 设备管理器报 `CM_PROB_FAILED_START`（代码 10：该设备无法启动），暂未分配盘符。
-  * **标准排障步骤**（已内置在 MusicAlive 同步抽屉异常提示中）：
-    1. 优先将 30-pin 数据线插入主板原生 **USB 2.0 接口**（部分 Windows 11 USB 3.x xHCI 控制器对老款 iPod Classic 枚举存在电源管理/Code 10 兼容问题）；
-    2. 在 iPod 上同时长按 **Menu + 中间选择键** 约 6 秒硬重启，待出现苹果 Logo 后重新插入；
-    3. 如仍报 Code 10，可在设备管理器卸载 `Apple iPod` 后扫描硬件改动，或安装 Apple Mobile Device USB 驱动。
+* **常见 Windows 连接排障**（如遇设备管理器报 `CM_PROB_FAILED_START` / 代码 10 未分配盘符，MusicAlive 同步抽屉会自动给出以下引导）：
+  1. 优先将 30-pin 数据线插入主板原生 **USB 2.0 接口**（部分 Windows 11 USB 3.x xHCI 控制器对老款 iPod Classic 枚举存在电源管理/Code 10 兼容问题）；
+  2. 在 iPod 上同时长按 **Menu + 中间选择键** 约 6 秒硬重启，待出现苹果 Logo 后重新插入；
+  3. 如仍报 Code 10，可在设备管理器卸载 `Apple iPod` 后扫描硬件改动，或安装 Apple Mobile Device USB 驱动。
 
 ### 1.2 飞傲 X5 III（FiiO X5 3rd Gen）
 * **音频格式支持**：原生完美支持 **FLAC（含 24-bit/192kHz Hi-Res）、APE、WAV、ALAC、DSD、MP3**。
@@ -42,7 +40,7 @@
 iPod Classic 6/6.5/7 代在加载 `iPod_Control/iTunes/iTunesDB` 时，会校验文件头偏移 `0x58` 处的 **20 字节 `Hash58` 签名**（由设备 8 字节 `FirewireGuid` + 固定密钥经 AES-CBC 与 HMAC-SHA1 计算得出；若签名无效，iPod 屏幕上会显示「0 首歌曲」）。
 
 **MusicAlive Bridge 安全写入流程（零损坏保障）**：
-1. **自动读取 FirewireGuid**：优先从 `<Drive>:\iPod_Control\Device\SysInfo` / `SysInfoExtended` 提取，并交叉校验 Windows PnP 实例 ID（`000A2700210A45CC`）。
+1. **自动读取 FirewireGuid**：优先从 `<Drive>:\iPod_Control\Device\SysInfo` / `SysInfoExtended` 提取，并交叉校验 Windows PnP 实例 ID（如 `000A27001A2B3C4D`）。
 2. **强制同步前备份**：每次写入前，自动将原 `iPod_Control/iTunes/iTunesDB` 复制备份到本地 `%LOCALAPPDATA%\MusicAlive\backups\<guid>_<timestamp>_iTunesDB`（同时保留最近 20 份，可一键回滚恢复）。
 3. **增量读取与追加**：完整解析现有 `iTunesDB` 中的所有曲目（`mhit`）与歌单（`mhyp`），保留 iPod 上原有歌曲不丢失，仅将新增曲目分配到 `iPod_Control/Music/F00`～`F49`（4 字符短随机文件名如 `MA01.m4a`，兼容老 iPod 路径长度限制）。
 4. **重新计算并写入 `Hash58`**：清零 `db_id` / `unk` / `hash58` 保留字段后计算 20 字节 `Hash58` 写回偏移 `0x58`，原子替换 `iTunesDB`（先写 `.tmp` 再 `os.replace`）。

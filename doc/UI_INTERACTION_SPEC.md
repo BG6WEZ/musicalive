@@ -19,7 +19,7 @@
 | **语义状态色** | `--state-ok`<br>`--state-warn`<br>`--state-err` | `#1D7A4C`<br>`#B4690E`<br>`#B83227` | 仅用于连接成功/已同步、Code 10 驱动告警/待转码、失败重试 |
 
 ### 排版与微细节规范
-* **字体栈**：主界面使用高清晰无衬线字体（`"Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif`）；**等宽字体**（`"JetBrains Mono", "Cascadia Mono", Consolas, monospace`）仅用于真实数据与规格（如 `FLAC 24/96`、`05:11`、`947 GB`、`000A2700210A45CC`），绝不作装饰。
+* **字体栈**：主界面使用高清晰无衬线字体（`"Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif`）；**等宽字体**（`"JetBrains Mono", "Cascadia Mono", Consolas, monospace`）仅用于真实数据与规格（如 `FLAC 24/96`、`05:11`、`947 GB`、`000A27001A2B3C4D`），绝不作装饰。
 * **数字对齐**：曲目序号、时长、码率、容量全部启用 `font-variant-numeric: tabular-nums`。
 * **图标体系**：全站统一使用 `Lucide` 线性矢量图标（`stroke-width: 1.75`），禁止使用 Emoji 或零散 Unicode 符号充当按钮图标。
 * **浏览器原生表面美化**：同步定制滚动条、文字选中高亮（`#EAF1F8` / `#1F4E79`）、键盘焦点环（`2px solid #1F4E79`）。

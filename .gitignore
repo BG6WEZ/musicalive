@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node / Frontend
+web/node_modules/
+web/dist/
+
+# PyInstaller build artifacts
+bridge/build/
+bridge/dist/
+*.spec
+
+# Local deployment data & secrets
+deploy/.env
+deploy/data/
+deploy/music/
+
+# Archives & OS files
+*.tar.gz
+*.zip
+*.log
+.DS_Store
+Thumbs.db
+.impeccable/
+.workbuddy/

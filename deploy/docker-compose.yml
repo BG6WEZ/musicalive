@@ -1,0 +1,105 @@
+# MusicAlive 统一多架构编排（支持 linux/amd64 与 linux/arm64）
+#
+# 核心模式（纯本地无损曲库管理 + 播放 + 转码导出 + 硬件同步）：
+#   docker compose up -d
+#
+# 完整模式（额外启用可选 SqMusic 采集子服务，仅内网通信）：
+#   在 .env 中将 ENABLE_ACQUIRE=true，然后执行：
+#   docker compose --profile acquire up -d
+
+services:
+  musicalive:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.11-slim}
+        NODE_IMAGE: ${NODE_IMAGE:-node:20-alpine}
+        APT_MIRROR: ${APT_MIRROR:-}
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-}
+        NPM_REGISTRY: ${NPM_REGISTRY:-}
+    image: ${MUSICALIVE_IMAGE:-musicalive:latest}
+    container_name: musicalive
+    ports:
+      - "${PORT:-8090}:8090"
+    environment:
+      MUSIC_ROOT: /music
+      DATA_DIR: /app/data
+      STORAGE_LABEL: ${STORAGE_LABEL:-曲库存储}
+      MUSIC_DISPLAY_PATH: ${MUSIC_DISPLAY_PATH:-/music}
+      FFMPEG_THREADS: ${FFMPEG_THREADS:-2}
+      ENABLE_ACQUIRE: ${ENABLE_ACQUIRE:-false}
+      SQMUSIC_URL: ${SQMUSIC_URL:-http://sqmusic:8099}
+      SQMUSIC_USER: ${SQMUSIC_USER:-admin}
+      SQMUSIC_PASSWORD: ${SQMUSIC_PASSWORD:-admin}
+      ENABLE_SUBSONIC: ${ENABLE_SUBSONIC:-true}
+      SUBSONIC_USER: ${SUBSONIC_USER:-admin}
+      SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:-musicalive}
+      API_TOKEN: ${API_TOKEN:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      BRIDGE_DOWNLOAD_URL: ${BRIDGE_DOWNLOAD_URL:-}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ${DATA_DIR:-./data}/musicalive:/app/data
+      - ${MUSIC_DIR:-./music}:/music
+    networks:
+      - musicalive-net
+    restart: unless-stopped
+
+  # --- Optional Acquisition Profile (--profile acquire) ---
+  sqmusic-db:
+    image: ${MYSQL_IMAGE:-mysql:8.0}
+    container_name: musicalive_sqmusic_db
+    profiles:
+      - acquire
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SQMUSIC_DB_PASSWORD:-sqmusic_pass}
+      MYSQL_DATABASE: sqmusic
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - ${DATA_DIR:-./data}/sqmusic-mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -p$${MYSQL_ROOT_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - musicalive-net
+    restart: unless-stopped
+
+  sqmusic-netease:
+    image: ${NETEASE_API_IMAGE:-binaryify/netease_cloud_music_api:latest}
+    container_name: musicalive_sqmusic_netease
+    profiles:
+      - acquire
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    networks:
+      - musicalive-net
+    restart: unless-stopped
+
+  sqmusic:
+    image: ${SQMUSIC_IMAGE:-registry.cn-hangzhou.aliyuncs.com/sqmusic/sqmusic:3.2.2}
+    container_name: musicalive_sqmusic
+    profiles:
+      - acquire
+    depends_on:
+      sqmusic-db:
+        condition: service_healthy
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      SPRING_DATASOURCE_URL: jdbc:mysql://sqmusic-db:3306/sqmusic?useUnicode=true&characterEncoding=utf-8&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: ${SQMUSIC_DB_PASSWORD:-sqmusic_pass}
+    volumes:
+      - ${MUSIC_DIR:-./music}:/music
+      - ${DATA_DIR:-./data}/sqmusic-config:/config
+    networks:
+      musicalive-net:
+        aliases:
+          - sqmusic_main
+    restart: unless-stopped
+
+networks:
+  musicalive-net:
+    driver: bridge

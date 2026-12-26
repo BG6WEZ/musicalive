@@ -183,6 +183,58 @@ class MusicAliveCoreTests(unittest.TestCase):
             400,
         )
 
+    def test_lan_share_webdav_and_upload(self) -> None:
+        # Disabled by default -> 403
+        self.assertEqual(self.client.request("PROPFIND", "/webdav/").status_code, 403)
+
+        # Toggle ON
+        st = self.client.post("/api/share/toggle", json={"enabled": True, "read_only": False})
+        self.assertEqual(st.status_code, 200)
+        info = st.json()
+        self.assertTrue(info["enabled"])
+        self.assertIn("/webdav/", info["webdav_url"])
+        self.assertIn("DavWWWRoot\\webdav", info["windows_unc"])
+
+        # OPTIONS & PROPFIND
+        opt = self.client.options("/webdav/")
+        self.assertEqual(opt.status_code, 200)
+        self.assertEqual(opt.headers.get("ms-author-via"), "DAV")
+
+        pf = self.client.request("PROPFIND", "/webdav/", headers={"Depth": "1"})
+        self.assertEqual(pf.status_code, 207)
+        self.assertIn(b"Eason%20Chan", pf.content)
+
+        # MKCOL + LOCK + PUT + GET + DELETE
+        self.assertEqual(self.client.request("MKCOL", "/webdav/NewFolder").status_code, 201)
+        lk = self.client.request("LOCK", "/webdav/NewFolder/test.flac")
+        self.assertEqual(lk.status_code, 200)
+        self.assertIn("opaquelocktoken:", lk.headers.get("lock-token", ""))
+
+        payload = b"fLaC" + b"\x01" * 128
+        self.assertEqual(self.client.put("/webdav/NewFolder/test.flac", content=payload).status_code, 201)
+        got = self.client.get("/webdav/NewFolder/test.flac")
+        self.assertEqual(got.status_code, 200)
+        self.assertEqual(got.content, payload)
+
+        # Browser upload endpoint
+        up = self.client.put("/api/share/upload?rel_path=NewFolder/direct.flac", content=payload)
+        self.assertEqual(up.status_code, 200)
+        self.assertEqual(up.json()["size_bytes"], len(payload))
+
+        # Open script (.bat)
+        bat = self.client.get("/api/share/open-script")
+        self.assertEqual(bat.status_code, 200)
+        self.assertIn(b"explorer.exe", bat.content)
+
+        # Read-only mode blocks writes
+        self.assertEqual(self.client.post("/api/share/toggle", json={"enabled": True, "read_only": True}).status_code, 200)
+        self.assertEqual(self.client.put("/webdav/NewFolder/blocked.flac", content=b"123").status_code, 403)
+        self.assertEqual(self.client.put("/api/share/upload?rel_path=NewFolder/blocked.flac", content=b"123").status_code, 403)
+
+        # Turn off -> 403 again
+        self.assertEqual(self.client.post("/api/share/toggle", json={"enabled": False}).status_code, 200)
+        self.assertEqual(self.client.request("PROPFIND", "/webdav/").status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()

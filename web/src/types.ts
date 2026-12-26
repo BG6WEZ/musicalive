@@ -105,6 +105,7 @@ export interface HealthInfo {
   modules: {
     acquire_enabled: boolean;
     subsonic_enabled: boolean;
+    lan_share_enabled?: boolean;
   };
   services: {
     acquire: { enabled: boolean; online: boolean; version: string | null; engine?: string };
@@ -206,6 +207,15 @@ export interface SyncProgress {
   title: string;
   error: string | null;
   result: Record<string, unknown> | null;
+}
+
+export interface LanShareStatus {
+  enabled: boolean;
+  read_only: boolean;
+  webdav_url: string;
+  windows_unc: string;
+  macos_url: string;
+  music_path: string;
 }
 
 export type NavView =

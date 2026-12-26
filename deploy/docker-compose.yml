@@ -37,6 +37,7 @@ services:
       SUBSONIC_PASSWORD: ${SUBSONIC_PASSWORD:-musicalive}
       API_TOKEN: ${API_TOKEN:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      ENABLE_LAN_SHARE: ${ENABLE_LAN_SHARE:-false}
       BRIDGE_DOWNLOAD_URL: ${BRIDGE_DOWNLOAD_URL:-}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:

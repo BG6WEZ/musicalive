@@ -7,7 +7,7 @@ from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlparse
 
 import httpx
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -18,6 +18,7 @@ from server.exporter import EXPORT_FORMATS, prepare_export_file
 from server.library_scanner import LibraryManager
 from server.sqmusic_client import SqMusicClient, sanitize_music_url
 from server.subsonic import create_subsonic_router
+from server.webdav import LanShareState, _safe_resolve, create_webdav_router
 
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.environ.get(name)
@@ -45,6 +46,7 @@ SUBSONIC_ENABLED = _env_bool("ENABLE_SUBSONIC", True)
 SUBSONIC_USER = os.environ.get("SUBSONIC_USER", "admin")
 SUBSONIC_PASSWORD = os.environ.get("SUBSONIC_PASSWORD", "musicalive")
 BRIDGE_DOWNLOAD_URL = os.environ.get("BRIDGE_DOWNLOAD_URL", "").strip()
+ENABLE_LAN_SHARE = _env_bool("ENABLE_LAN_SHARE", False)
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
 _raw_cors = os.environ.get("CORS_ORIGINS", "*").strip()
 CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()] or ["*"]
@@ -76,6 +78,9 @@ def _require_write_auth(
 
 library = LibraryManager(MUSIC_ROOT, DATA_DIR)
 sqmusic = SqMusicClient(SQMUSIC_URL, SQMUSIC_USER, SQMUSIC_PASSWORD) if ACQUIRE_ENABLED else None
+lan_share = LanShareState(library, enabled=ENABLE_LAN_SHARE, read_only=False)
+
+app.include_router(create_webdav_router(lan_share))
 
 if SUBSONIC_ENABLED:
     app.include_router(create_subsonic_router(library, SUBSONIC_USER, SUBSONIC_PASSWORD))
@@ -132,6 +137,7 @@ def health() -> Dict[str, Any]:
         "modules": {
             "acquire_enabled": ACQUIRE_ENABLED,
             "subsonic_enabled": SUBSONIC_ENABLED,
+            "lan_share_enabled": lan_share.enabled,
         },
         "services": {
             "acquire": {
@@ -518,6 +524,88 @@ def acquire_clear_success() -> Dict[str, Any]:
         raise HTTPException(status_code=502, detail=f"清理失败: {exc}")
 
 
+# --- LAN File Sharing (Built-in WebDAV + Browser Folder Upload) ---
+def _share_status_payload(request: Request) -> Dict[str, Any]:
+    host_hdr = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "127.0.0.1:8090").split(",")[0].strip()
+    scheme = (request.headers.get("x-forwarded-proto") or request.url.scheme or "http").split(",")[0].strip()
+    parsed = urlparse(f"{scheme}://{host_hdr}")
+    hostname = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if scheme == "https" else 80)
+    port_suffix = "" if (scheme == "http" and port == 80) or (scheme == "https" and port == 443) else f":{port}"
+    webdav_url = f"{scheme}://{hostname}{port_suffix}/webdav/"
+    if scheme == "https":
+        windows_unc = f"\\\\{hostname}@SSL@{port}\\DavWWWRoot\\webdav" if port != 443 else f"\\\\{hostname}@SSL\\DavWWWRoot\\webdav"
+    else:
+        windows_unc = f"\\\\{hostname}@{port}\\DavWWWRoot\\webdav" if port != 80 else f"\\\\{hostname}\\DavWWWRoot\\webdav"
+    return {
+        "enabled": lan_share.enabled,
+        "read_only": lan_share.read_only,
+        "webdav_url": webdav_url,
+        "windows_unc": windows_unc,
+        "macos_url": webdav_url,
+        "music_path": MUSIC_DISPLAY_PATH,
+    }
+
+
+class ShareTogglePayload(BaseModel):
+    enabled: bool
+    read_only: Optional[bool] = None
+
+
+@app.get("/api/share/status")
+def share_status(request: Request) -> Dict[str, Any]:
+    return _share_status_payload(request)
+
+
+@app.post("/api/share/toggle", dependencies=[Depends(_require_write_auth)])
+def share_toggle(payload: ShareTogglePayload, request: Request) -> Dict[str, Any]:
+    lan_share.set_state(enabled=payload.enabled, read_only=payload.read_only)
+    return _share_status_payload(request)
+
+
+@app.get("/api/share/open-script")
+def share_open_script(request: Request) -> Response:
+    info = _share_status_payload(request)
+    unc = info["windows_unc"]
+    bat = (
+        "@echo off\r\n"
+        "chcp 65001 >nul\r\n"
+        "sc query WebClient | find /I \"RUNNING\" >nul || net start WebClient >nul 2>&1\r\n"
+        f"start \"\" explorer.exe \"{unc}\"\r\n"
+    )
+    return Response(
+        content=bat.encode("utf-8"),
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": 'attachment; filename="MusicAlive_OpenShare.bat"'},
+    )
+
+
+@app.put("/api/share/upload", dependencies=[Depends(_require_write_auth)])
+async def share_upload_file(request: Request, rel_path: str = Query(..., min_length=1)) -> Dict[str, Any]:
+    if not lan_share.enabled:
+        raise HTTPException(status_code=403, detail="请先开启局域网共享")
+    if lan_share.read_only:
+        raise HTTPException(status_code=403, detail="当前局域网共享处于只读模式，无法上传")
+    target = _safe_resolve(library.music_root, rel_path)
+    if target.is_dir():
+        raise HTTPException(status_code=400, detail="目标路径是目录")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = target.with_name(f".{target.name}.upload.tmp")
+    written = 0
+    try:
+        with open(tmp_file, "wb") as wf:
+            async for chunk in request.stream():
+                if chunk:
+                    wf.write(chunk)
+                    written += len(chunk)
+        os.replace(tmp_file, target)
+    except Exception:
+        tmp_file.unlink(missing_ok=True)
+        raise
+    lan_share.schedule_rescan()
+    return {"ok": True, "rel_path": target.resolve().relative_to(library.music_root.resolve()).as_posix(), "size_bytes": written}
+
+
 # --- Bridge Executable Download Info ---
 def _find_local_bridge_exe() -> Optional[Path]:
     candidates = [
@@ -585,7 +673,7 @@ if STATIC_DIR.is_dir():
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str) -> FileResponse:
-        if full_path.startswith("api/") or full_path.startswith("rest/"):
+        if full_path.startswith("api/") or full_path.startswith("rest/") or full_path.startswith("webdav/") or full_path == "webdav":
             raise HTTPException(status_code=404, detail="API endpoint not found")
         if full_path:
             candidate = (_static_root / full_path).resolve()

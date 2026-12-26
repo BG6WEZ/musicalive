@@ -4,6 +4,8 @@ import json
 import os
 import random
 import secrets
+import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -506,6 +508,52 @@ async def sync_start(payload: SyncStartPayload, request: Request) -> Dict[str, A
     loop = asyncio.get_running_loop()
     threading.Thread(target=_run_sync_worker, args=(payload, dev, loop), daemon=True).start()
     return {"ok": True, "state": _sync_state}
+
+
+class OpenSharePayload(BaseModel):
+    webdav_url: str
+    windows_unc: str = ""
+
+
+@app.post("/share/open")
+def open_share_folder(payload: OpenSharePayload, request: Request) -> Dict[str, Any]:
+    """Open the MusicAlive LAN shared WebDAV folder directly in Windows Explorer / macOS Finder."""
+    _require_bridge_auth(request)
+    if not _is_local_or_lan_url(payload.webdav_url):
+        raise HTTPException(status_code=400, detail="出于安全限制，仅允许打开本机或局域网共享目录")
+
+    parsed = urlparse(payload.webdav_url)
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+
+    if os.name == "nt":
+        unc = payload.windows_unc.strip()
+        if not unc.startswith("\\\\"):
+            if parsed.scheme == "https":
+                unc = f"\\\\{host}@SSL@{port}\\DavWWWRoot\\webdav" if port != 443 else f"\\\\{host}@SSL\\DavWWWRoot\\webdav"
+            else:
+                unc = f"\\\\{host}@{port}\\DavWWWRoot\\webdav" if port != 80 else f"\\\\{host}\\DavWWWRoot\\webdav"
+        # Ensure Windows WebClient service is started if possible (non-fatal if already running or restricted)
+        try:
+            subprocess.run(
+                ["sc", "start", "WebClient"],
+                capture_output=True,
+                timeout=3,
+                check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except Exception:
+            pass
+        subprocess.Popen(["explorer.exe", unc])
+        return {"ok": True, "opened": unc}
+
+    if sys.platform == "darwin":
+        subprocess.Popen(["open", payload.webdav_url])
+        return {"ok": True, "opened": payload.webdav_url}
+
+    dav_url = payload.webdav_url.replace("https://", "davs://", 1).replace("http://", "dav://", 1)
+    subprocess.Popen(["xdg-open", dav_url])
+    return {"ok": True, "opened": dav_url}
 
 
 @app.get("/sync/status")

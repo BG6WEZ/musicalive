@@ -3,6 +3,7 @@ import {
   Disc3,
   Download,
   FolderKanban,
+  FolderOpen,
   HardDrive,
   Layers,
   Library,
@@ -37,6 +38,7 @@ import { DevicesView } from './components/DevicesView';
 import { ContextDock } from './components/ContextDock';
 import { PlayerBar } from './components/PlayerBar';
 import { ExportModal, type ExportRequest } from './components/ExportModal';
+import { LanShareModal } from './components/LanShareModal';
 
 const IDLE_PROGRESS: SyncProgress = {
   running: false,
@@ -94,9 +96,11 @@ export default function App() {
   const [activePlaylistIdForSync, setActivePlaylistIdForSync] = useState('');
   const [syncProgress, setSyncProgress] = useState<SyncProgress>(IDLE_PROGRESS);
 
-  // Toast & Export Modal
+  // Toast, Export & LAN Share Modal
   const [toast, setToast] = useState<{ msg: string; err: boolean } | null>(null);
   const [exportReq, setExportReq] = useState<ExportRequest | null>(null);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
+  const [lanShareEnabled, setLanShareEnabled] = useState(false);
   const notify = useCallback((msg: string, isErr = false) => {
     setToast({ msg, err: isErr });
   }, []);
@@ -118,6 +122,7 @@ export default function App() {
         serverApi.playlists(),
       ]);
       setHealth(h);
+      setLanShareEnabled(Boolean(h.modules.lan_share_enabled));
       setTracks(tr.tracks);
       setAlbums(al.albums);
       setArtists(ar.artists);
@@ -422,6 +427,17 @@ export default function App() {
         </button>
 
         <div className="device-capsules">
+          <button
+            type="button"
+            className={`capsule${lanShareEnabled ? ' ready' : ''}`}
+            onClick={() => setShareModalOpen(true)}
+            title="一键开启局域网共享文件夹，直接拷入或拷出音频"
+          >
+            <span className="status-dot" />
+            <FolderOpen size={13} />
+            {lanShareEnabled ? '共享文件夹已开启' : '局域网共享'}
+          </button>
+
           <button
             type="button"
             className={`capsule${
@@ -890,6 +906,15 @@ export default function App() {
       <ExportModal
         request={exportReq}
         onClose={() => setExportReq(null)}
+        onNotify={notify}
+      />
+
+      <LanShareModal
+        open={shareModalOpen}
+        bridgeOnline={bridgeOnline}
+        onClose={() => setShareModalOpen(false)}
+        onStatusChanged={setLanShareEnabled}
+        onLibraryChanged={loadLibrary}
         onNotify={notify}
       />
 

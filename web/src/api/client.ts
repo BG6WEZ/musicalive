@@ -5,6 +5,7 @@ import type {
   DuplicateGroup,
   GenreSummary,
   HealthInfo,
+  LanShareStatus,
   LibraryStats,
   LyricLine,
   Playlist,
@@ -239,6 +240,36 @@ export const serverApi = {
   acquireRetryTask: (id: number) => jsonFetch<any>(`/api/acquire/tasks/${id}/retry`, { method: 'POST' }),
   acquireDeleteTask: (id: number) => jsonFetch<any>(`/api/acquire/tasks/${id}`, { method: 'DELETE' }),
   acquireClearSuccess: () => jsonFetch<any>('/api/acquire/tasks/clear-success', { method: 'POST' }),
+
+  shareStatus: () => jsonFetch<LanShareStatus>('/api/share/status'),
+  shareToggle: (enabled: boolean, read_only?: boolean) =>
+    jsonFetch<LanShareStatus>('/api/share/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enabled, ...(read_only !== undefined ? { read_only } : {}) }),
+    }),
+  shareOpenScriptUrl: () => '/api/share/open-script',
+  shareUploadFile: async (relPath: string, file: File): Promise<{ ok: boolean; rel_path: string; size_bytes: number }> => {
+    const token = getStoredToken(TOKEN_STORAGE_KEY);
+    const headers: Record<string, string> = {};
+    if (token) headers['X-API-Token'] = token;
+    const res = await fetch(`/api/share/upload?rel_path=${encodeURIComponent(relPath)}`, {
+      method: 'PUT',
+      headers,
+      body: file,
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      let detail = text || `HTTP ${res.status}`;
+      try {
+        const parsed = JSON.parse(text);
+        detail = parsed.detail || detail;
+      } catch {
+        // ignore
+      }
+      throw new Error(detail);
+    }
+    return res.json();
+  },
 };
 
 export const bridgeApi = {
@@ -265,6 +296,11 @@ export const bridgeApi = {
     jsonFetch<{ ok: boolean; state: SyncProgress }>(`${BRIDGE_BASE}/sync/start`, {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  openShareFolder: (webdav_url: string, windows_unc: string) =>
+    jsonFetch<{ ok: boolean; opened: string }>(`${BRIDGE_BASE}/share/open`, {
+      method: 'POST',
+      body: JSON.stringify({ webdav_url, windows_unc }),
     }),
 };
 

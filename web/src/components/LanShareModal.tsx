@@ -3,9 +3,11 @@ import {
   CheckCircle2,
   Copy,
   FolderOpen,
+  Lock,
   Power,
   RefreshCw,
-  Upload,
+  Unlock,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import type { LanShareStatus } from '../types';
@@ -63,7 +65,6 @@ export const LanShareModal: React.FC<Props> = ({
         onNotify(`通过同步助手打开失败（${err.message}），可复制下方地址或下载快捷脚本打开`, true);
       }
     }
-    // Fallback when bridge is offline: trigger .bat download for one-click Explorer open
     const a = document.createElement('a');
     a.href = serverApi.shareOpenScriptUrl();
     a.download = 'MusicAlive_OpenShare.bat';
@@ -148,13 +149,42 @@ export const LanShareModal: React.FC<Props> = ({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="局域网共享文件夹"
+      onClick={onClose}
+    >
+      <div
+        className="modal-sheet"
+        style={{ maxWidth: 540 }}
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="modal-header">
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 16 }}>局域网共享文件夹</div>
-            <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
-              内置 WebDAV 共享，一键开启后即可直接打开文件夹拷入 / 拷出无损音频
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 8,
+                background: 'var(--accent-soft)',
+                color: 'var(--accent)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+            >
+              <FolderOpen size={17} strokeWidth={2} />
+            </div>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-primary)' }}>
+                局域网共享文件夹
+              </div>
+              <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                内置 WebDAV 共享 · 零端口冲突，拷入音频后自动刷新曲库
+              </div>
             </div>
           </div>
           <button type="button" className="icon-btn" onClick={onClose} aria-label="关闭">
@@ -164,16 +194,26 @@ export const LanShareModal: React.FC<Props> = ({
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {!status?.enabled ? (
-            <div className="info-block" style={{ gap: 12 }}>
-              <div style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.65 }}>
-                点击下方按钮将立即开启本机局域网共享（复用当前端口，不与 NAS / Windows 的 445 端口冲突），并自动为您打开共享目录。拷入音频文件后曲库会自动刷新索引。
+            <div
+              style={{
+                background: 'var(--bg-subtle)',
+                border: '1px solid var(--border-hairline)',
+                borderRadius: 8,
+                padding: '18px 16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 14,
+              }}
+            >
+              <div style={{ fontSize: 13, color: 'var(--ink-secondary)', lineHeight: 1.7 }}>
+                开启后可直接用 Windows 资源管理器或 macOS Finder 打开曲库目录自由拷贝无损音频，无需配置 Samba 或 SSH；拷入完成后曲库会自动重新索引。
               </div>
               <button
                 type="button"
                 className="btn btn-primary"
                 disabled={busy}
                 onClick={handleOneClickEnableAndOpen}
-                style={{ alignSelf: 'flex-start' }}
+                style={{ alignSelf: 'flex-start', padding: '8px 16px' }}
               >
                 <FolderOpen size={15} />
                 {busy ? '正在开启…' : '一键开启共享并打开文件夹'}
@@ -181,26 +221,42 @@ export const LanShareModal: React.FC<Props> = ({
             </div>
           ) : (
             <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              {/* Status Strip */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                  padding: '10px 12px',
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 8,
+                }}
+              >
                 <span className="tag-ok">
                   <CheckCircle2 size={13} />
-                  局域网共享运行中（{status.read_only ? '只读' : '可读写'}）
+                  共享运行中 · {status.read_only ? '只读' : '可读写'}
                 </span>
-                <div style={{ display: 'flex', gap: 8 }}>
+                <div style={{ display: 'flex', gap: 6 }}>
                   <button type="button" className="btn btn-sm" disabled={busy} onClick={handleToggleReadOnly}>
+                    {status.read_only ? <Unlock size={12} /> : <Lock size={12} />}
                     {status.read_only ? '允许写入' : '切为只读'}
                   </button>
                   <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={handleToggleDisable}>
-                    <Power size={13} />
+                    <Power size={12} />
                     关闭共享
                   </button>
                 </div>
               </div>
 
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {/* Primary Actions */}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
                 <button
                   type="button"
                   className="btn btn-primary"
+                  style={{ justifyContent: 'center' }}
                   onClick={() => openNativeFolder(status)}
                 >
                   <FolderOpen size={15} />
@@ -216,42 +272,82 @@ export const LanShareModal: React.FC<Props> = ({
                   }}
                 >
                   <RefreshCw size={14} />
-                  刷新曲库索引
+                  刷新曲库
                 </button>
               </div>
 
-              <div className="info-block" style={{ gap: 8 }}>
-                <div style={{ fontSize: 12, fontWeight: 600 }}>Windows 资源管理器地址（Win+R 或地址栏粘贴）</div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <code className="mono" style={{ flex: 1, fontSize: 12, wordBreak: 'break-all' }}>
-                    {status.windows_unc}
-                  </code>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => copyText(status.windows_unc, 'Windows 共享路径')}
+              {/* Address Card */}
+              <div
+                style={{
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 8,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 5 }}>
+                    Windows 资源管理器地址（Win+R 或地址栏粘贴）
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 6,
+                      padding: '6px 8px 6px 10px',
+                    }}
                   >
-                    <Copy size={13} />
-                    复制
-                  </button>
+                    <code className="mono" style={{ flex: 1, fontSize: 12, color: 'var(--ink-primary)', wordBreak: 'break-all' }}>
+                      {status.windows_unc}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyText(status.windows_unc, 'Windows 共享路径')}
+                    >
+                      <Copy size={12} />
+                      复制
+                    </button>
+                  </div>
                 </div>
 
-                <div style={{ fontSize: 12, fontWeight: 600, marginTop: 4 }}>macOS Finder (⌘K) / 通用 WebDAV 地址</div>
-                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                  <code className="mono" style={{ flex: 1, fontSize: 12, wordBreak: 'break-all' }}>
-                    {status.webdav_url}
-                  </code>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => copyText(status.webdav_url, 'WebDAV 地址')}
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-secondary)', marginBottom: 5 }}>
+                    macOS Finder (⌘K) / 通用 WebDAV 地址
+                  </div>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 6,
+                      padding: '6px 8px 6px 10px',
+                    }}
                   >
-                    <Copy size={13} />
-                    复制
-                  </button>
+                    <code className="mono" style={{ flex: 1, fontSize: 12, color: 'var(--ink-primary)', wordBreak: 'break-all' }}>
+                      {status.webdav_url}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyText(status.webdav_url, 'WebDAV 地址')}
+                    >
+                      <Copy size={12} />
+                      复制
+                    </button>
+                  </div>
                 </div>
               </div>
 
+              {/* Direct Drag-and-Drop Upload Zone */}
               {!status.read_only && (
                 <div
                   onDragOver={(e) => {
@@ -268,19 +364,23 @@ export const LanShareModal: React.FC<Props> = ({
                   }}
                   style={{
                     border: `1.5px dashed ${dragOver ? 'var(--accent)' : 'var(--border-strong)'}`,
-                    background: dragOver ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                    background: dragOver ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                     borderRadius: 8,
-                    padding: '14px 16px',
+                    padding: '16px',
                     textAlign: 'center',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
-                    gap: 8,
+                    gap: 6,
+                    transition: 'border-color 0.15s ease, background 0.15s ease',
                   }}
                 >
-                  <Upload size={18} color="var(--accent)" />
-                  <div style={{ fontSize: 13, fontWeight: 600 }}>
-                    {uploading ? uploadProgress : '也可以直接把 FLAC / WAV / MP3 音频拖到这里上传（不限单文件体积）'}
+                  <UploadCloud size={20} color="var(--accent)" strokeWidth={1.8} />
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink-primary)' }}>
+                    {uploading ? uploadProgress : '拖拽无损音频到这里直接上传'}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 4 }}>
+                    支持 FLAC / WAV / ALAC / MP3 / LRC，不限单文件体积
                   </div>
                   <input
                     ref={fileInputRef}
@@ -301,12 +401,18 @@ export const LanShareModal: React.FC<Props> = ({
                     disabled={uploading}
                     onClick={() => fileInputRef.current?.click()}
                   >
-                    选择本地音频文件上传
+                    选择本地文件
                   </button>
                 </div>
               )}
             </>
           )}
+        </div>
+
+        <div className="modal-footer">
+          <button type="button" className="btn" onClick={onClose}>
+            完成
+          </button>
         </div>
       </div>
     </div>

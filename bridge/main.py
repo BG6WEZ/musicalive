@@ -533,12 +533,12 @@ def open_share_folder(payload: OpenSharePayload, request: Request) -> Dict[str, 
                 unc = f"\\\\{host}@SSL@{port}\\DavWWWRoot\\webdav" if port != 443 else f"\\\\{host}@SSL\\DavWWWRoot\\webdav"
             else:
                 unc = f"\\\\{host}@{port}\\DavWWWRoot\\webdav" if port != 80 else f"\\\\{host}\\DavWWWRoot\\webdav"
-        # Ensure Windows WebClient service is started if possible (non-fatal if already running or restricted)
+        # Trigger Windows WebClient service start without requiring admin privileges
         try:
             subprocess.run(
-                ["sc", "start", "WebClient"],
+                ["net", "use", unc],
                 capture_output=True,
-                timeout=3,
+                timeout=8,
                 check=False,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )

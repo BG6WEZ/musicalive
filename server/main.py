@@ -18,7 +18,7 @@ from server.exporter import EXPORT_FORMATS, prepare_export_file
 from server.library_scanner import LibraryManager
 from server.sqmusic_client import SqMusicClient, sanitize_music_url
 from server.subsonic import create_subsonic_router
-from server.webdav import LanShareState, _safe_resolve, create_webdav_router
+from server.webdav import LanShareState, _safe_resolve, create_webdav_root_router, create_webdav_router
 
 def _env_bool(name: str, default: bool = False) -> bool:
     raw = os.environ.get(name)
@@ -80,6 +80,7 @@ library = LibraryManager(MUSIC_ROOT, DATA_DIR)
 sqmusic = SqMusicClient(SQMUSIC_URL, SQMUSIC_USER, SQMUSIC_PASSWORD) if ACQUIRE_ENABLED else None
 lan_share = LanShareState(library, enabled=ENABLE_LAN_SHARE, read_only=False)
 
+app.include_router(create_webdav_root_router(lan_share))
 app.include_router(create_webdav_router(lan_share))
 
 if SUBSONIC_ENABLED:
@@ -570,7 +571,7 @@ def share_open_script(request: Request) -> Response:
     bat = (
         "@echo off\r\n"
         "chcp 65001 >nul\r\n"
-        "sc query WebClient | find /I \"RUNNING\" >nul || net start WebClient >nul 2>&1\r\n"
+        f"net use \"{unc}\" >nul 2>&1\r\n"
         f"start \"\" explorer.exe \"{unc}\"\r\n"
     )
     return Response(

@@ -143,6 +143,61 @@ def _build_propfind_xml(music_root: Path, target: Path, prefix: str, depth: str)
     return ET.tostring(multistatus, encoding="utf-8", xml_declaration=True)
 
 
+def create_webdav_root_router(state: LanShareState, prefix: str = "/webdav") -> APIRouter:
+    """
+    Windows WebClient (mrxdav.sys) ALWAYS probes OPTIONS / and PROPFIND / at the server root
+    before opening \\\\<host>@<port>\\DavWWWRoot\\webdav.
+    This lightweight router answers ONLY OPTIONS and PROPFIND at '/', leaving GET '/' for the SPA.
+    """
+    root_router = APIRouter(tags=["LanShareWebDAVRoot"])
+
+    @root_router.api_route("/", methods=["OPTIONS", "PROPFIND"])
+    async def webdav_server_root(request: Request) -> Response:
+        if not state.enabled:
+            return Response(status_code=405)
+        method = request.method.upper()
+        if method == "OPTIONS":
+            return Response(
+                status_code=200,
+                headers={
+                    "DAV": "1, 2",
+                    "MS-Author-Via": "DAV",
+                    "Allow": ", ".join(DAV_METHODS),
+                    "Public": ", ".join(DAV_METHODS),
+                },
+            )
+        # PROPFIND / -> declare root collection and child /webdav/ collection
+        depth = (request.headers.get("depth") or "1").strip()
+        ns = "DAV:"
+        ET.register_namespace("D", ns)
+        multistatus = ET.Element(f"{{{ns}}}multistatus")
+        now = _rfc1123(os.path.getmtime(state.library.music_root)) if state.library.music_root.exists() else _rfc1123(0)
+
+        def _add_col(href: str, name: str) -> None:
+            resp_el = ET.SubElement(multistatus, f"{{{ns}}}response")
+            ET.SubElement(resp_el, f"{{{ns}}}href").text = href
+            ps = ET.SubElement(resp_el, f"{{{ns}}}propstat")
+            prop = ET.SubElement(ps, f"{{{ns}}}prop")
+            ET.SubElement(prop, f"{{{ns}}}displayname").text = name
+            rt = ET.SubElement(prop, f"{{{ns}}}resourcetype")
+            ET.SubElement(rt, f"{{{ns}}}collection")
+            ET.SubElement(prop, f"{{{ns}}}getlastmodified").text = now
+            ET.SubElement(ps, f"{{{ns}}}status").text = "HTTP/1.1 200 OK"
+
+        _add_col("/", "root")
+        if depth != "0":
+            _add_col(f"{prefix.rstrip('/')}/", prefix.strip("/"))
+        xml_bytes = ET.tostring(multistatus, encoding="utf-8", xml_declaration=True)
+        return Response(
+            content=xml_bytes,
+            status_code=207,
+            media_type="application/xml; charset=utf-8",
+            headers={"DAV": "1, 2"},
+        )
+
+    return root_router
+
+
 def create_webdav_router(state: LanShareState, prefix: str = "/webdav") -> APIRouter:
     router = APIRouter(prefix=prefix, tags=["LanShareWebDAV"])
 

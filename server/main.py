@@ -1,3 +1,4 @@
+import asyncio
 import mimetypes
 import os
 import shutil
@@ -96,9 +97,37 @@ def _require_acquire() -> SqMusicClient:
     return sqmusic
 
 
+async def _storage_recovery_loop() -> None:
+    """Detect external USB / NAS remounts (st_dev change or files reappearing) and auto-rescan."""
+    last_dev: Optional[int] = None
+    root = Path(MUSIC_ROOT)
+    try:
+        if root.exists():
+            last_dev = root.stat().st_dev
+    except OSError:
+        last_dev = None
+
+    while True:
+        await asyncio.sleep(10.0)
+        try:
+            if not root.exists():
+                last_dev = None
+                continue
+            cur_dev = root.stat().st_dev
+            cur_tracks = library.get_stats()["total_tracks"]
+            dev_changed = last_dev is not None and cur_dev != last_dev
+            recovered_from_empty = cur_tracks == 0 and any(root.iterdir())
+            last_dev = cur_dev
+            if dev_changed or recovered_from_empty:
+                await asyncio.to_thread(library.scan)
+        except Exception:
+            pass
+
+
 @app.on_event("startup")
-def _startup() -> None:
-    library.scan()
+async def _startup() -> None:
+    await asyncio.to_thread(library.scan)
+    asyncio.create_task(_storage_recovery_loop())
 
 
 def _disk_info(path: str) -> Dict[str, Any]:

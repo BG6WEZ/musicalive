@@ -167,9 +167,15 @@ class DlnaMediaServer:
 
     def _send_notify(self, nts: str = "ssdp:alive") -> None:
         location = f"{self.get_base_url()}/dlna/device.xml"
+        bind_ip = self.advertise_host or _detect_lan_ip()
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP) as sock:
                 sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+                if bind_ip and not bind_ip.startswith("127."):
+                    try:
+                        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(bind_ip))
+                    except OSError:
+                        pass
                 for nt, usn in self._service_types():
                     if nts == "ssdp:alive":
                         msg = (
@@ -209,8 +215,18 @@ class DlnaMediaServer:
                 except OSError:
                     pass
             sock.bind(("", SSDP_PORT))
-            mreq = struct.pack("4sl", socket.inet_aton(SSDP_ADDR), socket.INADDR_ANY)
-            sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
+            joined = False
+            bind_ip = self.advertise_host or _detect_lan_ip()
+            if bind_ip and not bind_ip.startswith("127."):
+                try:
+                    mreq_lan = struct.pack("4s4s", socket.inet_aton(SSDP_ADDR), socket.inet_aton(bind_ip))
+                    sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq_lan)
+                    joined = True
+                except OSError:
+                    pass
+            if not joined:
+                mreq = struct.pack("4sl", socket.inet_aton(SSDP_ADDR), socket.INADDR_ANY)
+                sock.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, mreq)
             sock.settimeout(1.5)
             self._ssdp_active = True
             self._ssdp_error = None

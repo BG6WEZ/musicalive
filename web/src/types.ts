@@ -106,6 +106,7 @@ export interface HealthInfo {
     acquire_enabled: boolean;
     subsonic_enabled: boolean;
     lan_share_enabled?: boolean;
+    dlna_enabled?: boolean;
   };
   services: {
     acquire: { enabled: boolean; online: boolean; version: string | null; engine?: string };
@@ -216,6 +217,17 @@ export interface LanShareStatus {
   windows_unc: string;
   macos_url: string;
   music_path: string;
+}
+
+export interface DlnaStatus {
+  enabled: boolean;
+  ssdp_active: boolean;
+  ssdp_error: string | null;
+  friendly_name: string;
+  udn: string;
+  device_url: string;
+  advertise_host: string;
+  port: number;
 }
 
 export type NavView =

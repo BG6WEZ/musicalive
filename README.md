@@ -3,7 +3,7 @@
 > 面向 Hi-Fi 与便携播放器爱好者的**一体化无损音乐管理、播放、转码导出与硬件同步工作台**。
 
 - **无损曲库与聆听**：支持 FLAC / ALAC / WAV / MP3 / M4A，按歌手 / 专辑 / 风格浏览、浅色 3D Cover Flow（翻转直播）、无损在线播放与 `.lrc` 实时滚动歌词、歌单管理、智能去重与永久删除。
-- **一键局域网共享文件夹**：右上角点击「局域网共享」即可一键开启内置 WebDAV 共享（复用 `:8090` 端口，零 445 端口冲突），搭配本机同步助手自动弹出 Windows 资源管理器 / macOS Finder 直接拷入拷出音频，拷完自动刷新曲库；同时支持网页端不限体积拖拽上传。
+- **局域网无损串流（DLNA / OpenSubsonic / WebDAV）**：内置 **DLNA / UPnP 媒体服务器**（SSDP 自动发现，支持飞傲音乐 / 海贝音乐 / BubbleUPnP / 网播 / 功放免配置无损串流）与 **OpenSubsonic v1.16.1**（音流 / Symfonium / Amperfy 直连），同时支持一键开启 WebDAV 共享文件夹直接拷入拷出音频。
 - **规范化本地导出**：支持单曲 / 整张专辑 / 多选曲目 / 歌单导出（原始母带 / FLAC / ALAC / MP3 320k / AAC 256k），FLAC / MP3 / M4A 导出自动补齐元数据并统一裁切内嵌 **`600×600` RGB JPEG 封面**（WAV / APE 原格式保持母带原样）。
 - **便携播放器原生同步**：通过本机轻量同步助手（`bridge/`），支持 **Apple iPod Classic 原厂系统**（16-bit/44.1kHz ALAC/AAC 转码、原生 `iTunesDB` + `Hash58` 签名 + `ArtworkDB`/`.ithmb` 封面写入、写前自动备份）与 **飞傲 X5 III** 无损曲库 + 歌词 + 歌单增量同步。
 - **跨硬件一键部署**：原生支持 `linux/amd64` 与 `linux/arm64`，适用于群晖 / 飞牛 / 威联通 NAS、x86 Linux、树莓派 / 香橙派 / ARM 开发板及 macOS / Windows Docker Desktop。

@@ -235,6 +235,55 @@ class MusicAliveCoreTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/share/toggle", json={"enabled": False}).status_code, 200)
         self.assertEqual(self.client.request("PROPFIND", "/webdav/").status_code, 403)
 
+    def test_dlna_device_and_soap_browse(self) -> None:
+        # Ensure DLNA is enabled
+        st = self.client.post("/api/dlna/toggle", json={"enabled": True})
+        self.assertEqual(st.status_code, 200)
+        self.assertTrue(st.json()["enabled"])
+
+        # device.xml & cds.xml
+        dev = self.client.get("/dlna/device.xml")
+        self.assertEqual(dev.status_code, 200)
+        self.assertIn(b"MediaServer:1", dev.content)
+        self.assertIn(b"MusicAlive", dev.content)
+
+        # SOAP Browse root ("0")
+        soap_root = (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/">'
+            '<s:Body><u:Browse xmlns:u="urn:schemas-upnp-org:service:ContentDirectory:1">'
+            '<ObjectID>0</ObjectID><BrowseFlag>BrowseDirectChildren</BrowseFlag>'
+            '<Filter>*</Filter><StartingIndex>0</StartingIndex><RequestedCount>10</RequestedCount>'
+            '<SortCriteria></SortCriteria></u:Browse></s:Body></s:Envelope>'
+        )
+        r_root = self.client.post(
+            "/dlna/control/cds",
+            content=soap_root,
+            headers={"SOAPACTION": '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"'},
+        )
+        self.assertEqual(r_root.status_code, 200)
+        self.assertIn(b"BrowseResponse", r_root.content)
+        self.assertIn(b"<NumberReturned>5</NumberReturned>", r_root.content)
+
+        # SOAP Browse "all" tracks
+        soap_all = soap_root.replace("<ObjectID>0</ObjectID>", "<ObjectID>all</ObjectID>")
+        r_all = self.client.post(
+            "/dlna/control/cds",
+            content=soap_all,
+            headers={"SOAPACTION": '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"'},
+        )
+        self.assertEqual(r_all.status_code, 200)
+        self.assertIn(b"/api/stream/", r_all.content)
+        self.assertIn(b"audio/flac", r_all.content)
+
+        # ConnectionManager GetProtocolInfo
+        r_cms = self.client.post("/dlna/control/cms")
+        self.assertEqual(r_cms.status_code, 200)
+        self.assertIn(b"audio/flac", r_cms.content)
+
+        # Disable DLNA cleanly
+        self.assertEqual(self.client.post("/api/dlna/toggle", json={"enabled": False}).status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

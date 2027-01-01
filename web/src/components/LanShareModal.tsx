@@ -5,12 +5,13 @@ import {
   FolderOpen,
   Lock,
   Power,
+  Radio,
   RefreshCw,
   Unlock,
   UploadCloud,
   X,
 } from 'lucide-react';
-import type { LanShareStatus } from '../types';
+import type { DlnaStatus, LanShareStatus } from '../types';
 import { bridgeApi, serverApi } from '../api/client';
 
 interface Props {
@@ -30,7 +31,9 @@ export const LanShareModal: React.FC<Props> = ({
   onLibraryChanged,
   onNotify,
 }) => {
+  const [tab, setTab] = useState<'share' | 'stream'>('share');
   const [status, setStatus] = useState<LanShareStatus | null>(null);
+  const [dlna, setDlna] = useState<DlnaStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState('');
@@ -39,11 +42,12 @@ export const LanShareModal: React.FC<Props> = ({
 
   const loadStatus = async () => {
     try {
-      const s = await serverApi.shareStatus();
+      const [s, d] = await Promise.all([serverApi.shareStatus(), serverApi.dlnaStatus()]);
       setStatus(s);
+      setDlna(d);
       onStatusChanged(s.enabled);
     } catch (err: any) {
-      onNotify(`读取共享状态失败：${err.message}`, true);
+      onNotify(`读取共享与串流状态失败：${err.message}`, true);
     }
   };
 
@@ -116,6 +120,20 @@ export const LanShareModal: React.FC<Props> = ({
     }
   };
 
+  const handleToggleDlna = async () => {
+    if (!dlna) return;
+    setBusy(true);
+    try {
+      const next = await serverApi.dlnaToggle(!dlna.enabled);
+      setDlna(next);
+      onNotify(next.enabled ? `已开启 DLNA 串流服务（${next.friendly_name}）` : '已关闭 DLNA 串流服务');
+    } catch (err: any) {
+      onNotify(`切换 DLNA 失败：${err.message}`, true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const copyText = async (text: string, label: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -180,10 +198,10 @@ export const LanShareModal: React.FC<Props> = ({
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink-primary)' }}>
-                局域网共享文件夹
+                局域网共享与无损串流
               </div>
               <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 2 }}>
-                内置 WebDAV 共享 · 零端口冲突，拷入音频后自动刷新曲库
+                WebDAV 文件夹拷贝 · DLNA / OpenSubsonic 手机与网播串流
               </div>
             </div>
           </div>
@@ -193,7 +211,160 @@ export const LanShareModal: React.FC<Props> = ({
         </div>
 
         <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {!status?.enabled ? (
+          {/* Mode Switcher */}
+          <div className="inline-browse-tabs" role="tablist" style={{ alignSelf: 'flex-start' }}>
+            <button
+              type="button"
+              className={`browse-chip${tab === 'share' ? ' active' : ''}`}
+              onClick={() => setTab('share')}
+            >
+              <FolderOpen size={12} style={{ marginRight: 4, verticalAlign: '-2px' }} />
+              共享文件夹 (WebDAV)
+            </button>
+            <button
+              type="button"
+              className={`browse-chip${tab === 'stream' ? ' active' : ''}`}
+              onClick={() => setTab('stream')}
+            >
+              <Radio size={12} style={{ marginRight: 4, verticalAlign: '-2px' }} />
+              无损串流 (DLNA / 飞傲)
+            </button>
+          </div>
+
+          {tab === 'stream' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {/* DLNA / UPnP MediaServer */}
+              <div
+                style={{
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 8,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <Radio size={15} color="var(--accent)" />
+                    <strong style={{ fontSize: 13 }}>DLNA / UPnP 媒体服务器</strong>
+                    <span className={dlna?.enabled ? 'tag-ok' : 'spec-badge'}>
+                      {dlna?.enabled ? (dlna.ssdp_active ? '局域网广播中' : '已开启') : '已关闭'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn btn-sm${dlna?.enabled ? '' : ' btn-primary'}`}
+                    disabled={busy}
+                    onClick={handleToggleDlna}
+                  >
+                    {dlna?.enabled ? '关闭 DLNA' : '开启 DLNA'}
+                  </button>
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                  开启后，同一 Wi-Fi 下的 <strong>飞傲音乐 / 海贝音乐 / BubbleUPnP / 网播 / 功放</strong> 可在「多媒体服务 / DLNA」中自动发现 <code className="mono">{dlna?.friendly_name || 'MusicAlive'}</code>，免填账号密码直接无损串流播放。
+                </div>
+                {dlna?.device_url && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 6,
+                      padding: '6px 8px 6px 10px',
+                    }}
+                  >
+                    <code className="mono" style={{ flex: 1, fontSize: 11, color: 'var(--ink-secondary)', wordBreak: 'break-all' }}>
+                      {dlna.device_url}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyText(dlna.device_url, 'DLNA 描述地址')}
+                    >
+                      <Copy size={12} />
+                      复制
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {/* FiiO Music WebDAV & OpenSubsonic quick guide */}
+              <div
+                style={{
+                  background: 'var(--bg-subtle)',
+                  border: '1px solid var(--border-hairline)',
+                  borderRadius: 8,
+                  padding: '12px 14px',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-primary)' }}>
+                  飞傲音乐「添加 → WebDAV」串流参数
+                </div>
+                <div style={{ fontSize: 12, color: 'var(--ink-secondary)', lineHeight: 1.6 }}>
+                  若需在飞傲音乐手动添加 WebDAV（请确保已开启共享文件夹）：地址填下方 URL，账号/密码可任填（如 <code className="mono">admin / musicalive</code>）。
+                </div>
+                {status?.webdav_url && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      background: 'var(--bg-surface)',
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 6,
+                      padding: '6px 8px 6px 10px',
+                    }}
+                  >
+                    <code className="mono" style={{ flex: 1, fontSize: 12, wordBreak: 'break-all' }}>
+                      {status.webdav_url}
+                    </code>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => copyText(status.webdav_url, 'WebDAV 地址')}
+                    >
+                      <Copy size={12} />
+                      复制
+                    </button>
+                  </div>
+                )}
+
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-primary)', marginTop: 4 }}>
+                  手机端 OpenSubsonic 串流（音流 / Symfonium / Amperfy）
+                </div>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    background: 'var(--bg-surface)',
+                    border: '1px solid var(--border-hairline)',
+                    borderRadius: 6,
+                    padding: '6px 8px 6px 10px',
+                  }}
+                >
+                  <code className="mono" style={{ flex: 1, fontSize: 12, wordBreak: 'break-all' }}>
+                    {window.location.origin}
+                  </code>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => copyText(window.location.origin, 'OpenSubsonic 服务器地址')}
+                  >
+                    <Copy size={12} />
+                    复制
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : !status?.enabled ? (
             <div
               style={{
                 background: 'var(--bg-subtle)',

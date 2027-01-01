@@ -38,6 +38,9 @@ services:
       API_TOKEN: ${API_TOKEN:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       ENABLE_LAN_SHARE: ${ENABLE_LAN_SHARE:-false}
+      ENABLE_DLNA: ${ENABLE_DLNA:-true}
+      DLNA_NAME: ${DLNA_NAME:-MusicAlive}
+      DLNA_ADVERTISE_HOST: ${DLNA_ADVERTISE_HOST:-}
       BRIDGE_DOWNLOAD_URL: ${BRIDGE_DOWNLOAD_URL:-}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:

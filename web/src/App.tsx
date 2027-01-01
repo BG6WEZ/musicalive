@@ -435,7 +435,7 @@ export default function App() {
           >
             <span className="status-dot" />
             <FolderOpen size={13} />
-            {lanShareEnabled ? '共享文件夹已开启' : '局域网共享'}
+            {lanShareEnabled ? '共享与串流' : '局域网共享 / 串流'}
           </button>
 
           <button

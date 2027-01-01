@@ -2,6 +2,7 @@ import type {
   AlbumSummary,
   ArtistSummary,
   BridgeSnapshot,
+  DlnaStatus,
   DuplicateGroup,
   GenreSummary,
   HealthInfo,
@@ -246,6 +247,12 @@ export const serverApi = {
     jsonFetch<LanShareStatus>('/api/share/toggle', {
       method: 'POST',
       body: JSON.stringify({ enabled, ...(read_only !== undefined ? { read_only } : {}) }),
+    }),
+  dlnaStatus: () => jsonFetch<DlnaStatus>('/api/dlna/status'),
+  dlnaToggle: (enabled: boolean) =>
+    jsonFetch<DlnaStatus>('/api/dlna/toggle', {
+      method: 'POST',
+      body: JSON.stringify({ enabled }),
     }),
   shareOpenScriptUrl: () => '/api/share/open-script',
   shareUploadFile: async (relPath: string, file: File): Promise<{ ok: boolean; rel_path: string; size_bytes: number }> => {

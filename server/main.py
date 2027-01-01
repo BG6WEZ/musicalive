@@ -15,6 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
+from server.dlna import DlnaMediaServer, create_dlna_router
 from server.exporter import EXPORT_FORMATS, prepare_export_file
 from server.library_scanner import LibraryManager
 from server.sqmusic_client import SqMusicClient, sanitize_music_url
@@ -48,6 +49,10 @@ SUBSONIC_USER = os.environ.get("SUBSONIC_USER", "admin")
 SUBSONIC_PASSWORD = os.environ.get("SUBSONIC_PASSWORD", "musicalive")
 BRIDGE_DOWNLOAD_URL = os.environ.get("BRIDGE_DOWNLOAD_URL", "").strip()
 ENABLE_LAN_SHARE = _env_bool("ENABLE_LAN_SHARE", False)
+ENABLE_DLNA = _env_bool("ENABLE_DLNA", True)
+DLNA_NAME = os.environ.get("DLNA_NAME", "MusicAlive").strip() or "MusicAlive"
+DLNA_ADVERTISE_HOST = os.environ.get("DLNA_ADVERTISE_HOST", "").strip()
+SERVER_PORT = int(os.environ.get("PORT", "8090") or "8090")
 API_TOKEN = os.environ.get("API_TOKEN", "").strip()
 _raw_cors = os.environ.get("CORS_ORIGINS", "*").strip()
 CORS_ORIGINS = [o.strip() for o in _raw_cors.split(",") if o.strip()] or ["*"]
@@ -80,9 +85,17 @@ def _require_write_auth(
 library = LibraryManager(MUSIC_ROOT, DATA_DIR)
 sqmusic = SqMusicClient(SQMUSIC_URL, SQMUSIC_USER, SQMUSIC_PASSWORD) if ACQUIRE_ENABLED else None
 lan_share = LanShareState(library, enabled=ENABLE_LAN_SHARE, read_only=False)
+dlna_server = DlnaMediaServer(
+    library=library,
+    enabled=ENABLE_DLNA,
+    friendly_name=DLNA_NAME,
+    advertise_host=DLNA_ADVERTISE_HOST,
+    port=SERVER_PORT,
+)
 
 app.include_router(create_webdav_root_router(lan_share))
 app.include_router(create_webdav_router(lan_share))
+app.include_router(create_dlna_router(dlna_server))
 
 if SUBSONIC_ENABLED:
     app.include_router(create_subsonic_router(library, SUBSONIC_USER, SUBSONIC_PASSWORD))
@@ -168,6 +181,7 @@ def health() -> Dict[str, Any]:
             "acquire_enabled": ACQUIRE_ENABLED,
             "subsonic_enabled": SUBSONIC_ENABLED,
             "lan_share_enabled": lan_share.enabled,
+            "dlna_enabled": dlna_server.enabled,
         },
         "services": {
             "acquire": {
@@ -180,6 +194,7 @@ def health() -> Dict[str, Any]:
                 "enabled": SUBSONIC_ENABLED,
                 "online": SUBSONIC_ENABLED,
             },
+            "dlna": dlna_server.status(),
         },
     }
 
@@ -636,6 +651,26 @@ async def share_upload_file(request: Request, rel_path: str = Query(..., min_len
     return {"ok": True, "rel_path": target.resolve().relative_to(library.music_root.resolve()).as_posix(), "size_bytes": written}
 
 
+class DlnaTogglePayload(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/dlna/status")
+def dlna_status(request: Request) -> Dict[str, Any]:
+    host_hdr = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    return dlna_server.status(host_hdr or None)
+
+
+@app.post("/api/dlna/toggle", dependencies=[Depends(_require_write_auth)])
+def dlna_toggle(payload: DlnaTogglePayload, request: Request) -> Dict[str, Any]:
+    if payload.enabled:
+        dlna_server.start()
+    else:
+        dlna_server.stop()
+    host_hdr = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    return dlna_server.status(host_hdr or None)
+
+
 # --- Bridge Executable Download Info ---
 def _find_local_bridge_exe() -> Optional[Path]:
     candidates = [
@@ -703,7 +738,14 @@ if STATIC_DIR.is_dir():
 
     @app.get("/{full_path:path}")
     def serve_spa(full_path: str) -> FileResponse:
-        if full_path.startswith("api/") or full_path.startswith("rest/") or full_path.startswith("webdav/") or full_path == "webdav":
+        if (
+            full_path.startswith("api/")
+            or full_path.startswith("rest/")
+            or full_path.startswith("webdav/")
+            or full_path == "webdav"
+            or full_path.startswith("dlna/")
+            or full_path == "dlna"
+        ):
             raise HTTPException(status_code=404, detail="API endpoint not found")
         if full_path:
             candidate = (_static_root / full_path).resolve()

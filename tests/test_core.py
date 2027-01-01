@@ -273,7 +273,8 @@ class MusicAliveCoreTests(unittest.TestCase):
             headers={"SOAPACTION": '"urn:schemas-upnp-org:service:ContentDirectory:1#Browse"'},
         )
         self.assertEqual(r_all.status_code, 200)
-        self.assertIn(b"/api/stream/", r_all.content)
+        self.assertIn(b"/dlna/stream/", r_all.content)
+        self.assertIn(b".flac", r_all.content)
         self.assertIn(b"audio/flac", r_all.content)
 
         # ConnectionManager GetProtocolInfo

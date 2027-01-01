@@ -308,20 +308,17 @@ def _container_xml(
 
 def _track_item_xml(track: Dict[str, Any], parent_id: str, base_url: str) -> str:
     tid = track["id"]
+    rel = track.get("rel_path", "")
+    ext = rel.rsplit(".", 1)[-1].lower() if "." in rel else (track.get("format") or "flac").lower()
     mime = _mime_for_track(track)
     dur = _format_dlna_duration(float(track.get("duration") or 0))
     size = int(track.get("size_bytes") or 0)
     sr = int(track.get("sample_rate") or 44100)
     bits = int(track.get("bits_per_sample") or 16)
-    stream_url = f"{base_url}/api/stream/{tid}"
+    stream_url = f"{base_url}/dlna/stream/{tid}.{ext}"
     cover_url = f"{base_url}/dlna/cover/{tid}.jpg"
     art_xml = (
         f'<upnp:albumArtURI dlna:profileID="JPEG_MED">{_xml_esc(cover_url)}</upnp:albumArtURI>'
-        if track.get("has_cover")
-        else ""
-    )
-    art_res_xml = (
-        f'<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_MED">{_xml_esc(cover_url)}</res>'
         if track.get("has_cover")
         else ""
     )
@@ -334,10 +331,9 @@ def _track_item_xml(track: Dict[str, Any], parent_id: str, base_url: str) -> str
         f"<upnp:genre>{_xml_esc(track.get('genre') or '未分类')}</upnp:genre>"
         f"{art_xml}"
         "<upnp:class>object.item.audioItem.musicTrack</upnp:class>"
-        f'<res protocolInfo="http-get:*:{mime}:*" size="{size}" duration="{dur}" '
+        f'<res protocolInfo="http-get:*:{mime}:DLNA.ORG_OP=01;DLNA.ORG_CI=0" size="{size}" duration="{dur}" '
         f'sampleFrequency="{sr}" bitsPerSample="{bits}" nrAudioChannels="2">'
         f"{_xml_esc(stream_url)}</res>"
-        f"{art_res_xml}"
         "</item>"
     )
 
@@ -645,6 +641,25 @@ def create_dlna_router(dlna: DlnaMediaServer) -> APIRouter:
             "</u:GetProtocolInfoResponse>"
         )
         return Response(content=_soap_envelope(body), media_type="text/xml; charset=utf-8")
+
+    @router.api_route("/stream/{track_id}.{ext}", methods=["GET", "HEAD"])
+    def dlna_stream_track(track_id: str, ext: str, request: Request) -> Response:
+        p = dlna.library.get_track_path(track_id)
+        if not p or not p.is_file():
+            raise HTTPException(status_code=404, detail="Audio not found")
+        mime = _MIME_MAP.get(p.suffix.lower()) or mimetypes.guess_type(str(p))[0] or "application/octet-stream"
+        dlna_headers = {
+            "transferMode.dlna.org": "Streaming",
+            "contentFeatures.dlna.org": "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000",
+            "Accept-Ranges": "bytes",
+        }
+        if request.method == "HEAD":
+            return Response(
+                status_code=200,
+                media_type=mime,
+                headers={**dlna_headers, "Content-Length": str(p.stat().st_size)},
+            )
+        return FileResponse(path=str(p), media_type=mime, headers=dlna_headers)
 
     @router.api_route("/cover/{track_id}.jpg", methods=["GET", "HEAD"])
     def dlna_cover_jpg(track_id: str, request: Request) -> Response:

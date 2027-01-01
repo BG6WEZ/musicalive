@@ -14,8 +14,8 @@ import uuid
 import xml.etree.ElementTree as ET
 from typing import Any, Dict, List, Optional, Tuple
 
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 
 from server.library_scanner import LibraryManager
 
@@ -283,12 +283,25 @@ def _xml_esc(val: Any) -> str:
     return html.escape(str(val or ""), quote=True)
 
 
-def _container_xml(cid: str, parent_id: str, title: str, child_count: int) -> str:
+def _container_xml(
+    cid: str,
+    parent_id: str,
+    title: str,
+    child_count: int,
+    upnp_class: str = "object.container.storageFolder",
+    art_url: str = "",
+) -> str:
+    art_xml = (
+        f'<upnp:albumArtURI dlna:profileID="JPEG_MED">{_xml_esc(art_url)}</upnp:albumArtURI>'
+        if art_url
+        else ""
+    )
     return (
         f'<container id="{_xml_esc(cid)}" parentID="{_xml_esc(parent_id)}" '
         f'restricted="1" childCount="{child_count}">'
         f"<dc:title>{_xml_esc(title)}</dc:title>"
-        "<upnp:class>object.container.storageFolder</upnp:class>"
+        f"{art_xml}"
+        f"<upnp:class>{upnp_class}</upnp:class>"
         "</container>"
     )
 
@@ -301,8 +314,14 @@ def _track_item_xml(track: Dict[str, Any], parent_id: str, base_url: str) -> str
     sr = int(track.get("sample_rate") or 44100)
     bits = int(track.get("bits_per_sample") or 16)
     stream_url = f"{base_url}/api/stream/{tid}"
+    cover_url = f"{base_url}/dlna/cover/{tid}.jpg"
     art_xml = (
-        f"<upnp:albumArtURI>{_xml_esc(base_url + '/api/cover/' + tid)}</upnp:albumArtURI>"
+        f'<upnp:albumArtURI dlna:profileID="JPEG_MED">{_xml_esc(cover_url)}</upnp:albumArtURI>'
+        if track.get("has_cover")
+        else ""
+    )
+    art_res_xml = (
+        f'<res protocolInfo="http-get:*:image/jpeg:DLNA.ORG_PN=JPEG_MED">{_xml_esc(cover_url)}</res>'
         if track.get("has_cover")
         else ""
     )
@@ -318,6 +337,7 @@ def _track_item_xml(track: Dict[str, Any], parent_id: str, base_url: str) -> str
         f'<res protocolInfo="http-get:*:{mime}:*" size="{size}" duration="{dur}" '
         f'sampleFrequency="{sr}" bitsPerSample="{bits}" nrAudioChannels="2">'
         f"{_xml_esc(stream_url)}</res>"
+        f"{art_res_xml}"
         "</item>"
     )
 
@@ -326,7 +346,8 @@ def _build_didl(elements: List[str]) -> str:
     return (
         '<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" '
-        'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">'
+        'xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/" '
+        'xmlns:dlna="urn:schemas-dlna-org:metadata-1-0/">'
         + "".join(elements)
         + "</DIDL-Lite>"
     )
@@ -462,7 +483,14 @@ def create_dlna_router(dlna: DlnaMediaServer) -> APIRouter:
             return [_track_item_xml(t, "all", base_url) for t in lib.get_tracks()]
         if object_id == "albums":
             return [
-                _container_xml(f"album:{a['id']}", "albums", f"{a['album']} — {a['artist']}", a["track_count"])
+                _container_xml(
+                    f"album:{a['id']}",
+                    "albums",
+                    f"{a['album']} — {a['artist']}",
+                    a["track_count"],
+                    upnp_class="object.container.album.musicAlbum",
+                    art_url=f"{base_url}/dlna/cover/{a['cover_track_id']}.jpg" if a.get("has_cover") and a.get("cover_track_id") else "",
+                )
                 for a in lib.get_albums()
             ]
         if object_id.startswith("album:"):
@@ -617,6 +645,24 @@ def create_dlna_router(dlna: DlnaMediaServer) -> APIRouter:
             "</u:GetProtocolInfoResponse>"
         )
         return Response(content=_soap_envelope(body), media_type="text/xml; charset=utf-8")
+
+    @router.api_route("/cover/{track_id}.jpg", methods=["GET", "HEAD"])
+    def dlna_cover_jpg(track_id: str, request: Request) -> Response:
+        cov = dlna.library.get_cover_data(track_id)
+        if not cov:
+            raise HTTPException(status_code=404, detail="Cover not found")
+        path, raw_bytes, mime = cov
+        dlna_headers = {
+            "Cache-Control": "public, max-age=86400",
+            "transferMode.dlna.org": "Interactive",
+            "contentFeatures.dlna.org": "DLNA.ORG_PN=JPEG_MED;DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=00F00000000000000000000000000000",
+        }
+        if request.method == "HEAD":
+            size = path.stat().st_size if (path is not None and path.is_file()) else len(raw_bytes or b"")
+            return Response(status_code=200, media_type=mime, headers={**dlna_headers, "Content-Length": str(size)})
+        if path is not None:
+            return FileResponse(path=str(path), media_type=mime, headers=dlna_headers)
+        return Response(content=raw_bytes or b"", media_type=mime, headers=dlna_headers)
 
     @router.api_route("/event/{svc}", methods=["SUBSCRIBE", "UNSUBSCRIBE"])
     async def event_stub(svc: str) -> Response:
